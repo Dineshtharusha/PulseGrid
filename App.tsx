@@ -1,0 +1,468 @@
+import { StatusBar } from 'expo-status-bar';
+import { useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+const difficulties = [
+  { id: 'Easy', detail: 'Find your flow' },
+  { id: 'Core', detail: 'The sweet spot' },
+  { id: 'Fast', detail: 'No room to blink' },
+] as const;
+
+type Difficulty = (typeof difficulties)[number]['id'];
+
+const gridHighlights = new Set([1, 3, 4, 8]);
+
+export default function App() {
+  const [difficulty, setDifficulty] = useState<Difficulty>('Core');
+
+  const handleStart = () => {
+    Alert.alert(
+      `${difficulty} mode selected`,
+      'The playable game arena is planned for the next milestone.',
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <StatusBar style="light" />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <View style={styles.brand}>
+            <View style={styles.brandMark}>
+              <View style={[styles.markCell, styles.markCellDim]} />
+              <View style={[styles.markCell, styles.markCellBright]} />
+              <View style={[styles.markCell, styles.markCellBright]} />
+              <View style={[styles.markCell, styles.markCellDim]} />
+            </View>
+            <Text style={styles.brandName}>
+              PULSE<Text style={styles.brandAccent}>GRID</Text>
+            </Text>
+          </View>
+          <View style={styles.profileBadge}>
+            <Text style={styles.profileInitial}>P</Text>
+          </View>
+        </View>
+
+        <View style={styles.eyebrow}>
+          <View style={styles.eyebrowDot} />
+          <Text style={styles.eyebrowText}>REFLEX ARCADE</Text>
+        </View>
+        <Text style={styles.title}>
+          Find your{'\n'}<Text style={styles.titleAccent}>rhythm.</Text>
+        </Text>
+        <Text style={styles.subtitle}>
+          A sharper mind is one tap away. Read the grid, trust your reflexes.
+        </Text>
+
+        <View style={styles.previewCard}>
+          <View style={styles.previewHeader}>
+            <View>
+              <Text style={styles.cardEyebrow}>YOUR NEXT CHALLENGE</Text>
+              <Text style={styles.previewTitle}>Quick pulse</Text>
+            </View>
+            <View style={styles.liveBadge}>
+              <View style={styles.liveDot} />
+              <Text style={styles.liveText}>READY</Text>
+            </View>
+          </View>
+
+          <View style={styles.grid}>
+            {Array.from({ length: 9 }, (_, index) => (
+              <View
+                key={index}
+                style={[
+                  styles.gridCell,
+                  gridHighlights.has(index) && styles.gridCellActive,
+                  index === 4 && styles.gridCellCenter,
+                ]}
+              />
+            ))}
+          </View>
+
+          <View style={styles.previewFooter}>
+            <Text style={styles.previewHint}>30 SEC ROUNDS</Text>
+            <View style={styles.footerSeparator} />
+            <Text style={styles.previewHint}>MEMORY + REFLEX</Text>
+          </View>
+        </View>
+
+        <View style={styles.modeHeading}>
+          <View>
+            <Text style={styles.sectionTitle}>Set your pace</Text>
+            <Text style={styles.sectionSubtitle}>Choose a difficulty</Text>
+          </View>
+          <Text style={styles.stepLabel}>01 / 03</Text>
+        </View>
+
+        <View style={styles.difficultyList}>
+          {difficulties.map((option) => {
+            const selected = difficulty === option.id;
+
+            return (
+              <Pressable
+                key={option.id}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected }}
+                onPress={() => setDifficulty(option.id)}
+                style={[
+                  styles.difficultyOption,
+                  selected && styles.difficultyOptionSelected,
+                ]}
+              >
+                <View style={styles.radioOuter}>
+                  {selected && <View style={styles.radioInner} />}
+                </View>
+                <View style={styles.difficultyCopy}>
+                  <Text
+                    style={[
+                      styles.difficultyName,
+                      selected && styles.difficultyNameSelected,
+                    ]}
+                  >
+                    {option.id}
+                  </Text>
+                  <Text style={styles.difficultyDetail}>{option.detail}</Text>
+                </View>
+                {option.id === 'Core' && (
+                  <Text style={styles.recommended}>POPULAR</Text>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={handleStart}
+          style={({ pressed }) => [
+            styles.startButton,
+            pressed && styles.startButtonPressed,
+          ]}
+        >
+          <Text style={styles.startButtonText}>Start {difficulty} run</Text>
+          <Text style={styles.startButtonArrow}>→</Text>
+        </Pressable>
+
+        <Text style={styles.comingSoon}>
+          GAME ARENA IN PROGRESS · YOUR CHOICE IS SAVED THIS SESSION
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#080F1A',
+  },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 28,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 42,
+  },
+  brand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  brandMark: {
+    width: 28,
+    height: 28,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 3,
+  },
+  markCell: {
+    width: 11,
+    height: 11,
+    borderRadius: 3,
+  },
+  markCellDim: {
+    backgroundColor: '#285B5A',
+  },
+  markCellBright: {
+    backgroundColor: '#61F5CD',
+  },
+  brandName: {
+    color: '#F3F7FA',
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+  },
+  brandAccent: {
+    color: '#61F5CD',
+  },
+  profileBadge: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: '#263447',
+    backgroundColor: '#111C2B',
+  },
+  profileInitial: {
+    color: '#D6E4E9',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  eyebrow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 14,
+  },
+  eyebrowDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#61F5CD',
+  },
+  eyebrowText: {
+    color: '#78A19F',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 2,
+  },
+  title: {
+    color: '#F4F7FA',
+    fontSize: 48,
+    fontWeight: '800',
+    letterSpacing: -2,
+    lineHeight: 51,
+  },
+  titleAccent: {
+    color: '#61F5CD',
+  },
+  subtitle: {
+    maxWidth: 310,
+    marginTop: 12,
+    color: '#96A6B8',
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  previewCard: {
+    marginTop: 28,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#1D2D40',
+    borderRadius: 20,
+    backgroundColor: '#0E1927',
+  },
+  previewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  cardEyebrow: {
+    color: '#73869A',
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+  },
+  previewTitle: {
+    marginTop: 5,
+    color: '#F0F5F7',
+    fontSize: 19,
+    fontWeight: '700',
+  },
+  liveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: '#14332F',
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#61F5CD',
+  },
+  liveText: {
+    color: '#61F5CD',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  grid: {
+    width: 150,
+    height: 150,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignContent: 'center',
+    gap: 7,
+    marginVertical: 18,
+  },
+  gridCell: {
+    width: 44,
+    height: 44,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: '#1E3042',
+    backgroundColor: '#142132',
+  },
+  gridCellActive: {
+    borderColor: '#287E72',
+    backgroundColor: '#1B524C',
+  },
+  gridCellCenter: {
+    borderColor: '#61F5CD',
+    backgroundColor: '#61F5CD',
+    shadowColor: '#61F5CD',
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  previewFooter: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 11,
+  },
+  previewHint: {
+    color: '#8192A5',
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  footerSeparator: {
+    width: 3,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: '#61F5CD',
+  },
+  modeHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 28,
+    marginBottom: 13,
+  },
+  sectionTitle: {
+    color: '#F0F5F7',
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  sectionSubtitle: {
+    marginTop: 3,
+    color: '#8192A5',
+    fontSize: 12,
+  },
+  stepLabel: {
+    color: '#65788D',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  difficultyList: {
+    gap: 9,
+  },
+  difficultyOption: {
+    minHeight: 62,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: '#1D2B3D',
+    borderRadius: 14,
+    backgroundColor: '#0D1724',
+  },
+  difficultyOptionSelected: {
+    borderColor: '#3AAE95',
+    backgroundColor: '#102822',
+  },
+  radioOuter: {
+    width: 18,
+    height: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: '#526579',
+  },
+  radioInner: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#61F5CD',
+  },
+  difficultyCopy: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  difficultyName: {
+    color: '#D7E0E7',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  difficultyNameSelected: {
+    color: '#61F5CD',
+  },
+  difficultyDetail: {
+    marginTop: 3,
+    color: '#8291A3',
+    fontSize: 11,
+  },
+  recommended: {
+    color: '#61F5CD',
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  startButton: {
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 20,
+    borderRadius: 15,
+    backgroundColor: '#61F5CD',
+  },
+  startButtonPressed: {
+    opacity: 0.8,
+  },
+  startButtonText: {
+    color: '#071611',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  startButtonArrow: {
+    color: '#071611',
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  comingSoon: {
+    marginTop: 14,
+    color: '#65778B',
+    fontSize: 8,
+    fontWeight: '700',
+    letterSpacing: 1,
+    textAlign: 'center',
+  },
+});
