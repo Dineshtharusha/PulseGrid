@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,17 +18,273 @@ const difficulties = [
 
 type Difficulty = (typeof difficulties)[number]['id'];
 
-const gridHighlights = new Set([1, 3, 4, 8]);
+type Phase = 'setup' | 'playing' | 'result';
+
+type CareerStats = {
+  runs: number;
+  bestScore: number;
+  bestStreak: number;
+  totalHits: number;
+  totalMisses: number;
+};
+
+const roundDuration = 30;
+const careerStatsKey = 'pulsegrid.careerStats';
+const emptyCareerStats: CareerStats = {
+  runs: 0,
+  bestScore: 0,
+  bestStreak: 0,
+  totalHits: 0,
+  totalMisses: 0,
+};
+const targetIntervals: Record<Difficulty, number> = {
+  Easy: 1100,
+  Core: 850,
+  Fast: 650,
+};
+const targetPoints: Record<Difficulty, number> = {
+  Easy: 100,
+  Core: 150,
+  Fast: 200,
+};
+
+const getNextTarget = (current: number | null) => {
+  let next = Math.floor(Math.random() * 9);
+  while (next === current) {
+    next = Math.floor(Math.random() * 9);
+  }
+  return next;
+};
 
 export default function App() {
   const [difficulty, setDifficulty] = useState<Difficulty>('Core');
+  const [phase, setPhase] = useState<Phase>('setup');
+  const [timeLeft, setTimeLeft] = useState(roundDuration);
+  const [activeTarget, setActiveTarget] = useState<number | null>(null);
+  const [score, setScore] = useState(0);
+  const [hits, setHits] = useState(0);
+  const [misses, setMisses] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
+  const [careerStats, setCareerStats] = useState<CareerStats>(emptyCareerStats);
+  const [isResultSaved, setIsResultSaved] = useState(false);
+  const [isNewBest, setIsNewBest] = useState(false);
+
+  useEffect(() => {
+    const loadCareerStats = async () => {
+      try {
+        const storedStats = await AsyncStorage.getItem(careerStatsKey);
+        if (storedStats) {
+          setCareerStats(JSON.parse(storedStats) as CareerStats);
+        }
+      } catch {
+        setCareerStats(emptyCareerStats);
+      }
+    };
+
+    loadCareerStats();
+  }, []);
+
+  useEffect(() => {
+    if (phase !== 'result' || isResultSaved) {
+      return;
+    }
+
+    const saveResult = async () => {
+      const newBest = score > careerStats.bestScore;
+      const nextStats: CareerStats = {
+        runs: careerStats.runs + 1,
+        bestScore: Math.max(careerStats.bestScore, score),
+        bestStreak: Math.max(careerStats.bestStreak, bestStreak),
+        totalHits: careerStats.totalHits + hits,
+        totalMisses: careerStats.totalMisses + misses,
+      };
+
+      setIsResultSaved(true);
+      setIsNewBest(newBest);
+      setCareerStats(nextStats);
+      await AsyncStorage.setItem(careerStatsKey, JSON.stringify(nextStats));
+    };
+
+    saveResult();
+  }, [phase, isResultSaved, careerStats, score, hits, misses, bestStreak]);
+
+  useEffect(() => {
+    if (phase !== 'playing') {
+      return;
+    }
+
+    const countdown = setInterval(() => {
+      setTimeLeft((current) => {
+        if (current <= 1) {
+          setActiveTarget(null);
+          setPhase('result');
+          return 0;
+        }
+        return current - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(countdown);
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase !== 'playing') {
+      return;
+    }
+
+    const targetTimer = setInterval(() => {
+      setActiveTarget((current) => getNextTarget(current));
+    }, targetIntervals[difficulty]);
+
+    return () => clearInterval(targetTimer);
+  }, [difficulty, phase]);
 
   const handleStart = () => {
-    Alert.alert(
-      `${difficulty} mode selected`,
-      'The playable game arena is planned for the next milestone.',
-    );
+    setTimeLeft(roundDuration);
+    setScore(0);
+    setHits(0);
+    setMisses(0);
+    setStreak(0);
+    setBestStreak(0);
+    setIsResultSaved(false);
+    setIsNewBest(false);
+    setActiveTarget(getNextTarget(null));
+    setPhase('playing');
   };
+
+  const handleGridPress = (index: number) => {
+    if (phase !== 'playing') {
+      return;
+    }
+
+    if (index === activeTarget) {
+      const nextStreak = streak + 1;
+      setHits((current) => current + 1);
+      setStreak(nextStreak);
+      setBestStreak((current) => Math.max(current, nextStreak));
+      setScore((current) => current + targetPoints[difficulty] + streak * 10);
+      setActiveTarget((current) => getNextTarget(current));
+    } else {
+      setMisses((current) => current + 1);
+      setStreak(0);
+    }
+  };
+
+  if (phase === 'playing') {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <StatusBar style="light" />
+        <View style={styles.arenaContent}>
+          <View style={styles.arenaHeader}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setPhase('setup')}
+              style={styles.exitButton}
+            >
+              <Text style={styles.exitButtonText}>×</Text>
+            </Pressable>
+            <Text style={styles.arenaMode}>{difficulty.toUpperCase()} MODE</Text>
+            <View style={styles.timerBadge}>
+              <Text style={styles.timerText}>{timeLeft}s</Text>
+            </View>
+          </View>
+
+          <View style={styles.arenaScoreRow}>
+            <View>
+              <Text style={styles.scoreLabel}>SCORE</Text>
+              <Text style={styles.scoreValue}>{score}</Text>
+            </View>
+            <View style={styles.streakBadge}>
+              <Text style={styles.streakValue}>{streak}X</Text>
+              <Text style={styles.streakLabel}>STREAK</Text>
+            </View>
+          </View>
+
+          <View style={styles.arenaGrid}>
+            {Array.from({ length: 9 }, (_, index) => (
+              <Pressable
+                key={index}
+                accessibilityRole="button"
+                accessibilityLabel={`Grid cell ${index + 1}`}
+                onPress={() => handleGridPress(index)}
+                style={[
+                  styles.arenaGridCell,
+                  activeTarget === index && styles.arenaGridCellActive,
+                ]}
+              />
+            ))}
+          </View>
+
+          <Text style={styles.arenaInstruction}>TAP THE ACTIVE PULSE</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (phase === 'result') {
+    const accuracy = hits + misses === 0
+      ? 0
+      : Math.round((hits / (hits + misses)) * 100);
+
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <StatusBar style="light" />
+        <View style={styles.resultContent}>
+          <View style={styles.resultEyebrow}>
+            <View style={styles.eyebrowDot} />
+            <Text style={styles.eyebrowText}>ROUND COMPLETE</Text>
+          </View>
+          <Text style={styles.resultTitle}>Nice rhythm.</Text>
+          {isNewBest && (
+            <Text style={styles.newBestLabel}>NEW PERSONAL BEST</Text>
+          )}
+
+          <View style={styles.resultCard}>
+            <Text style={styles.resultScoreLabel}>FINAL SCORE</Text>
+            <Text style={styles.resultScore}>{score}</Text>
+            <View style={styles.resultStats}>
+              <View style={styles.resultStat}>
+                <Text style={styles.resultStatValue}>{hits}</Text>
+                <Text style={styles.resultStatLabel}>HITS</Text>
+              </View>
+              <View style={styles.resultDivider} />
+              <View style={styles.resultStat}>
+                <Text style={styles.resultStatValue}>{accuracy}%</Text>
+                <Text style={styles.resultStatLabel}>ACCURACY</Text>
+              </View>
+              <View style={styles.resultDivider} />
+              <View style={styles.resultStat}>
+                <Text style={styles.resultStatValue}>{misses}</Text>
+                <Text style={styles.resultStatLabel}>MISSES</Text>
+              </View>
+            </View>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={handleStart}
+            style={({ pressed }) => [
+              styles.startButton,
+              pressed && styles.startButtonPressed,
+            ]}
+          >
+            <Text style={styles.startButtonText}>Run it again</Text>
+            <Text style={styles.startButtonArrow}>→</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setPhase('setup')}
+            style={styles.secondaryButton}
+          >
+            <Text style={styles.secondaryButtonText}>Change difficulty</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const gridHighlights = new Set([1, 3, 4, 8]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -97,6 +353,22 @@ export default function App() {
           </View>
         </View>
 
+        <View style={styles.careerCard}>
+          <View>
+            <Text style={styles.careerLabel}>PERSONAL BEST</Text>
+            <Text style={styles.careerBest}>{careerStats.bestScore}</Text>
+          </View>
+          <View style={styles.careerDivider} />
+          <View style={styles.careerStat}>
+            <Text style={styles.careerValue}>{careerStats.runs}</Text>
+            <Text style={styles.careerLabel}>RUNS</Text>
+          </View>
+          <View style={styles.careerStat}>
+            <Text style={styles.careerValue}>{careerStats.bestStreak}X</Text>
+            <Text style={styles.careerLabel}>STREAK</Text>
+          </View>
+        </View>
+
         <View style={styles.modeHeading}>
           <View>
             <Text style={styles.sectionTitle}>Set your pace</Text>
@@ -155,7 +427,7 @@ export default function App() {
         </Pressable>
 
         <Text style={styles.comingSoon}>
-          GAME ARENA IN PROGRESS · YOUR CHOICE IS SAVED THIS SESSION
+          30 SECOND RUN · SCORE CHAINED HITS · BEAT THE GRID
         </Text>
       </ScrollView>
     </SafeAreaView>
@@ -166,6 +438,216 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#080F1A',
+  },
+  arenaContent: {
+    flex: 1,
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 28,
+  },
+  arenaHeader: {
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  exitButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#263447',
+  },
+  exitButtonText: {
+    color: '#9FB0C0',
+    fontSize: 24,
+    lineHeight: 25,
+  },
+  arenaMode: {
+    color: '#8192A5',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+  },
+  timerBadge: {
+    minWidth: 52,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 20,
+    backgroundColor: '#14332F',
+  },
+  timerText: {
+    color: '#61F5CD',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  arenaScoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 34,
+  },
+  scoreLabel: {
+    color: '#73869A',
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+  },
+  scoreValue: {
+    marginTop: 3,
+    color: '#F4F7FA',
+    fontSize: 36,
+    fontWeight: '800',
+  },
+  streakBadge: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 1,
+    borderColor: '#287E72',
+    backgroundColor: '#102822',
+  },
+  streakValue: {
+    color: '#61F5CD',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  streakLabel: {
+    marginTop: 2,
+    color: '#78A19F',
+    fontSize: 7,
+    fontWeight: '700',
+  },
+  arenaGrid: {
+    width: 280,
+    height: 280,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignSelf: 'center',
+    justifyContent: 'space-between',
+    alignContent: 'space-between',
+    marginTop: 46,
+  },
+  arenaGridCell: {
+    width: 82,
+    height: 82,
+    borderWidth: 1,
+    borderColor: '#1E3042',
+    borderRadius: 20,
+    backgroundColor: '#142132',
+  },
+  arenaGridCellActive: {
+    borderColor: '#61F5CD',
+    backgroundColor: '#61F5CD',
+    shadowColor: '#61F5CD',
+    shadowOpacity: 0.8,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  arenaInstruction: {
+    marginTop: 30,
+    color: '#73869A',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.8,
+    textAlign: 'center',
+  },
+  resultContent: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    paddingBottom: 24,
+  },
+  resultEyebrow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  resultTitle: {
+    marginTop: 10,
+    color: '#F4F7FA',
+    fontSize: 42,
+    fontWeight: '800',
+    letterSpacing: -1.5,
+    textAlign: 'center',
+  },
+  newBestLabel: {
+    marginTop: 8,
+    color: '#61F5CD',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+    textAlign: 'center',
+  },
+  resultCard: {
+    marginTop: 28,
+    paddingTop: 24,
+    paddingHorizontal: 18,
+    paddingBottom: 18,
+    borderWidth: 1,
+    borderColor: '#1D2D40',
+    borderRadius: 20,
+    backgroundColor: '#0E1927',
+  },
+  resultScoreLabel: {
+    color: '#73869A',
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    textAlign: 'center',
+  },
+  resultScore: {
+    marginTop: 4,
+    color: '#61F5CD',
+    fontSize: 48,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  resultStats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    marginTop: 18,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#1D2D40',
+  },
+  resultStat: {
+    minWidth: 72,
+    alignItems: 'center',
+  },
+  resultStatValue: {
+    color: '#F0F5F7',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  resultStatLabel: {
+    marginTop: 4,
+    color: '#73869A',
+    fontSize: 8,
+    fontWeight: '700',
+  },
+  resultDivider: {
+    width: 1,
+    height: 30,
+    backgroundColor: '#1D2D40',
+  },
+  secondaryButton: {
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+  },
+  secondaryButtonText: {
+    color: '#96A6B8',
+    fontSize: 12,
+    fontWeight: '700',
   },
   content: {
     flexGrow: 1,
@@ -343,6 +825,43 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 11,
+  },
+  careerCard: {
+    minHeight: 72,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 10,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: '#1D2D40',
+    borderRadius: 16,
+    backgroundColor: '#0D1724',
+  },
+  careerDivider: {
+    width: 1,
+    height: 38,
+    marginHorizontal: 16,
+    backgroundColor: '#1D2D40',
+  },
+  careerStat: {
+    flex: 1,
+  },
+  careerLabel: {
+    color: '#73869A',
+    fontSize: 8,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  careerBest: {
+    marginTop: 3,
+    color: '#61F5CD',
+    fontSize: 22,
+    fontWeight: '800',
+  },
+  careerValue: {
+    color: '#F0F5F7',
+    fontSize: 16,
+    fontWeight: '800',
   },
   previewHint: {
     color: '#8192A5',
