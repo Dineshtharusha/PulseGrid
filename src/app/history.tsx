@@ -35,8 +35,30 @@ export default function HistoryScreen() {
   }, []);
 
   useEffect(() => {
-    void refreshHistory();
-  }, [refreshHistory]);
+    let isMounted = true;
+
+    loadRoundHistory()
+      .then((loadedRounds) => {
+        if (isMounted) {
+          setRounds(loadedRounds);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to load round history.', error);
+        if (isMounted) {
+          setLoadError('Could not load your play history. Try again.');
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   return (
     <SafeAreaView style={styles.safeArea}>
