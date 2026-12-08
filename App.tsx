@@ -1,4 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
+import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -9,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { saveRoundHistory, type RoundDifficulty } from './src/lib/roundHistory';
 
 const difficulties = [
   { id: 'Easy', detail: 'Find your flow' },
@@ -16,7 +18,7 @@ const difficulties = [
   { id: 'Fast', detail: 'No room to blink' },
 ] as const;
 
-type Difficulty = (typeof difficulties)[number]['id'];
+type Difficulty = RoundDifficulty;
 
 type Phase = 'setup' | 'playing' | 'result';
 
@@ -69,6 +71,7 @@ export default function App() {
   const [careerStats, setCareerStats] = useState<CareerStats>(emptyCareerStats);
   const [isResultSaved, setIsResultSaved] = useState(false);
   const [isNewBest, setIsNewBest] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     const loadCareerStats = async () => {
@@ -103,11 +106,34 @@ export default function App() {
       setIsResultSaved(true);
       setIsNewBest(newBest);
       setCareerStats(nextStats);
-      await AsyncStorage.setItem(careerStatsKey, JSON.stringify(nextStats));
+      try {
+        await Promise.all([
+          AsyncStorage.setItem(careerStatsKey, JSON.stringify(nextStats)),
+          saveRoundHistory({
+            difficulty,
+            score,
+            hits,
+            misses,
+            bestStreak,
+          }),
+        ]);
+      } catch (error) {
+        console.error('Failed to save the completed round.', error);
+        setSaveError('This round could not be saved to your history.');
+      }
     };
 
     saveResult();
-  }, [phase, isResultSaved, careerStats, score, hits, misses, bestStreak]);
+  }, [
+    phase,
+    isResultSaved,
+    careerStats,
+    difficulty,
+    score,
+    hits,
+    misses,
+    bestStreak,
+  ]);
 
   useEffect(() => {
     if (phase !== 'playing') {
@@ -149,6 +175,7 @@ export default function App() {
     setBestStreak(0);
     setIsResultSaved(false);
     setIsNewBest(false);
+    setSaveError(null);
     setActiveTarget(getNextTarget(null));
     setPhase('playing');
   };
@@ -239,6 +266,7 @@ export default function App() {
           {isNewBest && (
             <Text style={styles.newBestLabel}>NEW PERSONAL BEST</Text>
           )}
+          {saveError && <Text style={styles.saveError}>{saveError}</Text>}
 
           <View style={styles.resultCard}>
             <Text style={styles.resultScoreLabel}>FINAL SCORE</Text>
@@ -368,6 +396,16 @@ export default function App() {
             <Text style={styles.careerLabel}>STREAK</Text>
           </View>
         </View>
+
+        <Link href="/history" asChild>
+          <Pressable
+            accessibilityRole="button"
+            style={styles.historyLink}
+          >
+            <Text style={styles.historyLinkText}>VIEW PLAY HISTORY</Text>
+            <Text style={styles.historyLinkArrow}>→</Text>
+          </Pressable>
+        </Link>
 
         <View style={styles.modeHeading}>
           <View>
@@ -583,6 +621,12 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 1.5,
+    textAlign: 'center',
+  },
+  saveError: {
+    marginTop: 10,
+    color: '#FF9A9A',
+    fontSize: 12,
     textAlign: 'center',
   },
   resultCard: {
@@ -836,6 +880,24 @@ const styles = StyleSheet.create({
     borderColor: '#1D2D40',
     borderRadius: 16,
     backgroundColor: '#0D1724',
+  },
+  historyLink: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  historyLinkText: {
+    color: '#61F5CD',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+  },
+  historyLinkArrow: {
+    color: '#61F5CD',
+    fontSize: 14,
+    fontWeight: '700',
   },
   careerDivider: {
     width: 1,
