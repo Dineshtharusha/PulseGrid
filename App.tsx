@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { Link } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Pressable,
@@ -72,13 +72,31 @@ export default function App() {
   const [isResultSaved, setIsResultSaved] = useState(false);
   const [isNewBest, setIsNewBest] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const streakRef = useRef(0);
+  const bestStreakRef = useRef(0);
+  const scoreRef = useRef(0);
 
   useEffect(() => {
     const loadCareerStats = async () => {
       try {
         const storedStats = await AsyncStorage.getItem(careerStatsKey);
         if (storedStats) {
-          setCareerStats(JSON.parse(storedStats) as CareerStats);
+          const parsedStats: unknown = JSON.parse(storedStats);
+          if (
+            parsedStats &&
+            typeof parsedStats === 'object' &&
+            ['runs', 'bestScore', 'bestStreak', 'totalHits', 'totalMisses']
+              .every((key) => {
+                const value = (parsedStats as Record<string, unknown>)[key];
+                return typeof value === 'number' &&
+                  Number.isFinite(value) &&
+                  value >= 0;
+              })
+          ) {
+            setCareerStats(parsedStats as CareerStats);
+          } else {
+            setCareerStats(emptyCareerStats);
+          }
         }
       } catch {
         setCareerStats(emptyCareerStats);
@@ -88,44 +106,40 @@ export default function App() {
     loadCareerStats();
   }, []);
 
-  useEffect(() => {
-    if (phase !== 'result' || isResultSaved) {
+  const persistResult = useCallback(async () => {
+    if (isResultSaved) {
       return;
     }
 
-    const saveResult = async () => {
-      const newBest = score > careerStats.bestScore;
-      const nextStats: CareerStats = {
-        runs: careerStats.runs + 1,
-        bestScore: Math.max(careerStats.bestScore, score),
-        bestStreak: Math.max(careerStats.bestStreak, bestStreak),
-        totalHits: careerStats.totalHits + hits,
-        totalMisses: careerStats.totalMisses + misses,
-      };
+    const newBest = score > careerStats.bestScore;
+    const nextStats: CareerStats = {
+      runs: careerStats.runs + 1,
+      bestScore: Math.max(careerStats.bestScore, score),
+      bestStreak: Math.max(careerStats.bestStreak, bestStreak),
+      totalHits: careerStats.totalHits + hits,
+      totalMisses: careerStats.totalMisses + misses,
+    };
 
+    try {
+      await Promise.all([
+        AsyncStorage.setItem(careerStatsKey, JSON.stringify(nextStats)),
+        saveRoundHistory({
+          difficulty,
+          score,
+          hits,
+          misses,
+          bestStreak,
+        }),
+      ]);
       setIsResultSaved(true);
       setIsNewBest(newBest);
       setCareerStats(nextStats);
-      try {
-        await Promise.all([
-          AsyncStorage.setItem(careerStatsKey, JSON.stringify(nextStats)),
-          saveRoundHistory({
-            difficulty,
-            score,
-            hits,
-            misses,
-            bestStreak,
-          }),
-        ]);
-      } catch (error) {
-        console.error('Failed to save the completed round.', error);
-        setSaveError('This round could not be saved to your history.');
-      }
-    };
-
-    saveResult();
+      setSaveError(null);
+    } catch (error) {
+      console.error('Failed to save the completed round.', error);
+      setSaveError('This round could not be saved to your history.');
+    }
   }, [
-    phase,
     isResultSaved,
     careerStats,
     difficulty,
@@ -134,6 +148,13 @@ export default function App() {
     misses,
     bestStreak,
   ]);
+
+  useEffect(() => {
+    if (phase !== 'result' || isResultSaved) {
+      return;
+    }
+    void persistResult();
+  }, [phase, isResultSaved, persistResult]);
 
   useEffect(() => {
     if (phase !== 'playing') {
@@ -168,6 +189,9 @@ export default function App() {
 
   const handleStart = () => {
     setTimeLeft(roundDuration);
+    streakRef.current = 0;
+    bestStreakRef.current = 0;
+    scoreRef.current = 0;
     setScore(0);
     setHits(0);
     setMisses(0);
@@ -180,20 +204,32 @@ export default function App() {
     setPhase('playing');
   };
 
+  const handleExit = () => {
+    setActiveTarget(null);
+    setPhase('setup');
+  };
+
   const handleGridPress = (index: number) => {
     if (phase !== 'playing') {
       return;
     }
 
     if (index === activeTarget) {
-      const nextStreak = streak + 1;
+      const nextStreak = streakRef.current + 1;
+      const nextScore = scoreRef.current +
+        targetPoints[difficulty] +
+        streakRef.current * 10;
+      streakRef.current = nextStreak;
+      bestStreakRef.current = Math.max(bestStreakRef.current, nextStreak);
+      scoreRef.current = nextScore;
       setHits((current) => current + 1);
       setStreak(nextStreak);
-      setBestStreak((current) => Math.max(current, nextStreak));
-      setScore((current) => current + targetPoints[difficulty] + streak * 10);
+      setBestStreak(bestStreakRef.current);
+      setScore(nextScore);
       setActiveTarget((current) => getNextTarget(current));
     } else {
       setMisses((current) => current + 1);
+      streakRef.current = 0;
       setStreak(0);
     }
   };
@@ -206,7 +242,7 @@ export default function App() {
           <View style={styles.arenaHeader}>
             <Pressable
               accessibilityRole="button"
-              onPress={() => setPhase('setup')}
+              onPress={handleExit}
               style={styles.exitButton}
             >
               <Text style={styles.exitButtonText}>×</Text>
@@ -267,6 +303,15 @@ export default function App() {
             <Text style={styles.newBestLabel}>NEW PERSONAL BEST</Text>
           )}
           {saveError && <Text style={styles.saveError}>{saveError}</Text>}
+          {saveError && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void persistResult()}
+              style={styles.saveRetryButton}
+            >
+              <Text style={styles.saveRetryButtonText}>Retry save</Text>
+            </Pressable>
+          )}
 
           <View style={styles.resultCard}>
             <Text style={styles.resultScoreLabel}>FINAL SCORE</Text>
@@ -285,6 +330,11 @@ export default function App() {
               <View style={styles.resultStat}>
                 <Text style={styles.resultStatValue}>{misses}</Text>
                 <Text style={styles.resultStatLabel}>MISSES</Text>
+              </View>
+              <View style={styles.resultDivider} />
+              <View style={styles.resultStat}>
+                <Text style={styles.resultStatValue}>{bestStreak}X</Text>
+                <Text style={styles.resultStatLabel}>STREAK</Text>
               </View>
             </View>
           </View>
@@ -628,6 +678,20 @@ const styles = StyleSheet.create({
     color: '#FF9A9A',
     fontSize: 12,
     textAlign: 'center',
+  },
+  saveRetryButton: {
+    alignSelf: 'center',
+    marginTop: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#287E72',
+  },
+  saveRetryButtonText: {
+    color: '#61F5CD',
+    fontSize: 11,
+    fontWeight: '700',
   },
   resultCard: {
     marginTop: 28,
