@@ -1,8 +1,9 @@
 import { StatusBar } from 'expo-status-bar';
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { saveRoundHistory, type RoundDifficulty } from './src/lib/roundHistory';
+import { useAuth } from './src/lib/auth';
 
 const difficulties = [
   { id: 'Easy', detail: 'Find your flow' },
@@ -59,6 +61,7 @@ const getNextTarget = (current: number | null) => {
 };
 
 export default function App() {
+  const { user, isLoading: isAuthLoading, signOut } = useAuth();
   const [difficulty, setDifficulty] = useState<Difficulty>('Core');
   const [phase, setPhase] = useState<Phase>('setup');
   const [timeLeft, setTimeLeft] = useState(roundDuration);
