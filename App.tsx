@@ -567,6 +567,16 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#080F1A',
   },
+  authLoading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  authLoadingText: {
+    color: '#96A6B8',
+    fontSize: 13,
+  },
   arenaContent: {
     flex: 1,
     paddingHorizontal: 24,
