@@ -109,6 +109,12 @@ export default function App() {
     loadCareerStats();
   }, []);
 
+  useEffect(() => {
+    if (!isAuthLoading && !user) {
+      router.replace('/auth');
+    }
+  }, [isAuthLoading, user]);
+
   const persistResult = useCallback(async () => {
     if (isResultSaved) {
       return;
@@ -236,6 +242,27 @@ export default function App() {
       setStreak(0);
     }
   };
+
+  if (isAuthLoading) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.authLoading}>
+          <ActivityIndicator color="#61F5CD" />
+          <Text style={styles.authLoadingText}>Loading player…</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!user) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.authLoading}>
+          <ActivityIndicator color="#61F5CD" />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (phase === 'playing') {
     return (
@@ -386,9 +413,19 @@ export default function App() {
               PULSE<Text style={styles.brandAccent}>GRID</Text>
             </Text>
           </View>
-          <View style={styles.profileBadge}>
-            <Text style={styles.profileInitial}>P</Text>
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Sign out ${user.name}`}
+            onPress={() => {
+              void signOut();
+              router.replace('/auth');
+            }}
+            style={styles.profileBadge}
+          >
+            <Text style={styles.profileInitial}>
+              {user.name.trim().charAt(0).toUpperCase() || 'P'}
+            </Text>
+          </Pressable>
         </View>
 
         <View style={styles.eyebrow}>
