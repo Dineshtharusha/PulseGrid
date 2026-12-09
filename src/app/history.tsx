@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   FlatList,
   Pressable,
+  RefreshControl,
   StyleSheet,
   Text,
   View,
@@ -19,10 +20,15 @@ import {
 export default function HistoryScreen() {
   const [rounds, setRounds] = useState<RoundHistoryEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const refreshHistory = useCallback(async () => {
-    setIsLoading(true);
+  const refreshHistory = useCallback(async (refreshing = false) => {
+    if (refreshing) {
+      setIsRefreshing(true);
+    } else {
+      setIsLoading(true);
+    }
     setLoadError(null);
     try {
       setRounds(await loadRoundHistory());
@@ -30,7 +36,11 @@ export default function HistoryScreen() {
       console.error('Failed to load round history.', error);
       setLoadError('Could not load your play history. Try again.');
     } finally {
-      setIsLoading(false);
+      if (refreshing) {
+        setIsRefreshing(false);
+      } else {
+        setIsLoading(false);
+      }
     }
   }, []);
 
@@ -59,6 +69,19 @@ export default function HistoryScreen() {
       isMounted = false;
     };
   }, []);
+
+  const bestScore = rounds.reduce(
+    (best, round) => Math.max(best, round.score),
+    0,
+  );
+  const totalAttempts = rounds.reduce(
+    (total, round) => total + round.hits + round.misses,
+    0,
+  );
+  const totalHits = rounds.reduce((total, round) => total + round.hits, 0);
+  const overallAccuracy = totalAttempts === 0
+    ? 0
+    : Math.round((totalHits / totalAttempts) * 100);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -100,6 +123,14 @@ export default function HistoryScreen() {
               rounds.length === 0 ? styles.emptyList : styles.roundList
             }
             showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={isRefreshing}
+                onRefresh={() => void refreshHistory(true)}
+                tintColor="#61F5CD"
+                colors={['#61F5CD']}
+              />
+            }
             ListEmptyComponent={
               <View style={styles.messageContainer}>
                 <Text style={styles.emptyTitle}>No rounds yet</Text>
@@ -108,24 +139,52 @@ export default function HistoryScreen() {
                 </Text>
               </View>
             }
+            ListHeaderComponent={
+              rounds.length === 0 ? undefined : (
+                <View style={styles.summaryCard}>
+                  <View style={styles.summaryItem}>
+                    <Text style={styles.summaryValue}>{rounds.length}</Text>
+                    <Text style={styles.summaryLabel}>ROUNDS</Text>
+                  </View>
+                  <View style={styles.summaryDivider} />
+                  <View style={styles.summaryItem}>
+                    <Text style={styles.summaryValue}>{bestScore}</Text>
+                    <Text style={styles.summaryLabel}>BEST SCORE</Text>
+                  </View>
+                  <View style={styles.summaryDivider} />
+                  <View style={styles.summaryItem}>
+                    <Text style={styles.summaryValue}>{overallAccuracy}%</Text>
+                    <Text style={styles.summaryLabel}>ACCURACY</Text>
+                  </View>
+                </View>
+              )
+            }
             renderItem={({ item }) => {
               const attempts = item.hits + item.misses;
               const accuracy = attempts === 0
                 ? 0
                 : Math.round((item.hits / attempts) * 100);
+              const playedAt = new Date(item.playedAt);
+              const dateLabel = Number.isNaN(playedAt.getTime())
+                ? 'Unknown date'
+                : playedAt.toLocaleString([], {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  });
 
               return (
                 <View style={styles.roundCard}>
                   <View style={styles.roundHeader}>
                     <Text style={styles.difficulty}>{item.difficulty}</Text>
-                    <Text style={styles.date}>
-                      {new Date(item.playedAt).toLocaleString()}
-                    </Text>
+                    <Text style={styles.date}>{dateLabel}</Text>
                   </View>
                   <Text style={styles.score}>{item.score}</Text>
                   <View style={styles.stats}>
                     <Text style={styles.stat}>{accuracy}% ACCURACY</Text>
                     <Text style={styles.stat}>{item.hits} HITS</Text>
+                    <Text style={styles.stat}>{item.misses} MISSES</Text>
                     <Text style={styles.stat}>{item.bestStreak}X STREAK</Text>
                   </View>
                 </View>
@@ -186,6 +245,38 @@ const styles = StyleSheet.create({
   roundList: {
     gap: 12,
     paddingBottom: 28,
+  },
+  summaryCard: {
+    minHeight: 74,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    marginBottom: 12,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: '#1D2D40',
+    borderRadius: 18,
+    backgroundColor: '#0E1927',
+  },
+  summaryItem: {
+    minWidth: 82,
+    alignItems: 'center',
+  },
+  summaryValue: {
+    color: '#61F5CD',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  summaryLabel: {
+    marginTop: 4,
+    color: '#73869A',
+    fontSize: 8,
+    fontWeight: '700',
+  },
+  summaryDivider: {
+    width: 1,
+    height: 34,
+    backgroundColor: '#1D2D40',
   },
   emptyList: {
     flexGrow: 1,
