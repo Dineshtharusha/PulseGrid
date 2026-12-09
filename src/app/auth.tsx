@@ -35,7 +35,7 @@ export default function AuthScreen() {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.signedInContent}>
-          <Text style={styles.title}>You're signed in.</Text>
+          <Text style={styles.title}>You&apos;re signed in.</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => router.replace('/')}
