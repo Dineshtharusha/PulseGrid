@@ -1,19 +1,26 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Link, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
+  deleteRoundHistoryEntry,
   loadRoundHistory,
+  updateRoundHistoryNote,
   type RoundHistoryEntry,
 } from '../lib/roundHistory';
 
@@ -22,6 +29,11 @@ export default function HistoryScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [editingRound, setEditingRound] = useState<RoundHistoryEntry | null>(
+    null,
+  );
+  const [noteInput, setNoteInput] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
 
   const refreshHistory = useCallback(async (refreshing = false) => {
     if (refreshing) {
@@ -44,8 +56,11 @@ export default function HistoryScreen() {
     }
   }, []);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let isMounted = true;
+
+    setIsLoading(true);
+    setLoadError(null);
 
     loadRoundHistory()
       .then((loadedRounds) => {
@@ -68,7 +83,7 @@ export default function HistoryScreen() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, []));
 
   const bestScore = rounds.reduce(
     (best, round) => Math.max(best, round.score),
@@ -82,6 +97,50 @@ export default function HistoryScreen() {
   const overallAccuracy = totalAttempts === 0
     ? 0
     : Math.round((totalHits / totalAttempts) * 100);
+
+  const openNoteModal = (round: RoundHistoryEntry) => {
+    setEditingRound(round);
+    setNoteInput(round.note ?? '');
+  };
+
+  const handleSaveNote = async () => {
+    if (!editingRound) {
+      return;
+    }
+    setSavingNote(true);
+    try {
+      const updated = await updateRoundHistoryNote(editingRound.id, noteInput);
+      setRounds(updated);
+      setEditingRound(null);
+    } catch (error) {
+      console.error('Failed to update round note.', error);
+      setLoadError('Could not update that round note.');
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  const handleDeleteRound = (round: RoundHistoryEntry) => {
+    const remove = async () => {
+      try {
+        const updated = await deleteRoundHistoryEntry(round.id);
+        setRounds(updated);
+      } catch (error) {
+        console.error('Failed to delete round.', error);
+        setLoadError('Could not delete that round.');
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      void remove();
+      return;
+    }
+
+    Alert.alert('Delete round', 'Remove this round from your play history?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => void remove() },
+    ]);
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -177,15 +236,41 @@ export default function HistoryScreen() {
               return (
                 <View style={styles.roundCard}>
                   <View style={styles.roundHeader}>
-                    <Text style={styles.difficulty}>{item.difficulty}</Text>
+                    <Text style={styles.difficulty}>
+                      {item.drillName ?? item.difficulty}
+                    </Text>
                     <Text style={styles.date}>{dateLabel}</Text>
                   </View>
                   <Text style={styles.score}>{item.score}</Text>
+                  {item.note ? (
+                    <Text style={styles.roundNote}>{item.note}</Text>
+                  ) : null}
                   <View style={styles.stats}>
                     <Text style={styles.stat}>{accuracy}% ACCURACY</Text>
                     <Text style={styles.stat}>{item.hits} HITS</Text>
                     <Text style={styles.stat}>{item.misses} MISSES</Text>
                     <Text style={styles.stat}>{item.bestStreak}X STREAK</Text>
+                  </View>
+                  <View style={styles.roundActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => openNoteModal(item)}
+                      style={styles.roundActionButton}
+                    >
+                      <Text style={styles.roundActionText}>
+                        {item.note ? 'Edit note' : 'Add note'}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => handleDeleteRound(item)}
+                      style={[
+                        styles.roundActionButton,
+                        styles.roundDeleteButton,
+                      ]}
+                    >
+                      <Text style={styles.roundDeleteText}>Delete</Text>
+                    </Pressable>
                   </View>
                 </View>
               );
@@ -193,6 +278,50 @@ export default function HistoryScreen() {
           />
         )}
       </View>
+
+      <Modal
+        visible={editingRound !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setEditingRound(null)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalBackdrop}
+        >
+          <View style={styles.modalCard}>
+            <Text style={styles.eyebrow}>ROUND NOTE</Text>
+            <Text style={styles.modalTitle}>Update session note</Text>
+            <TextInput
+              value={noteInput}
+              onChangeText={setNoteInput}
+              placeholder="e.g. Warm-up run, focused on streaks"
+              placeholderTextColor="#73869A"
+              multiline
+              style={styles.noteInput}
+            />
+            <View style={styles.modalActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setEditingRound(null)}
+                style={styles.cancelButton}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={savingNote}
+                onPress={() => void handleSaveNote()}
+                style={styles.saveButton}
+              >
+                <Text style={styles.saveButtonText}>
+                  {savingNote ? 'Saving…' : 'Save note'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -350,5 +479,100 @@ const styles = StyleSheet.create({
     color: '#61F5CD',
     fontSize: 12,
     fontWeight: '700',
+  },
+  roundNote: {
+    marginTop: 6,
+    color: '#96A6B8',
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  roundActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 12,
+  },
+  roundActionButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: '#263447',
+    borderRadius: 10,
+  },
+  roundActionText: {
+    color: '#D6E4E9',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  roundDeleteButton: {
+    borderColor: '#4A2429',
+    backgroundColor: '#241216',
+  },
+  roundDeleteText: {
+    color: '#FF9A9A',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(4, 8, 15, 0.78)',
+  },
+  modalCard: {
+    padding: 24,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    borderColor: '#1D2D40',
+    backgroundColor: '#0E1927',
+  },
+  modalTitle: {
+    marginTop: 4,
+    marginBottom: 14,
+    color: '#F4F7FA',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  noteInput: {
+    minHeight: 88,
+    marginBottom: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#263447',
+    borderRadius: 12,
+    backgroundColor: '#080F1A',
+    color: '#F4F7FA',
+    textAlignVertical: 'top',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  cancelButton: {
+    flex: 1,
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#263447',
+    borderRadius: 12,
+  },
+  cancelButtonText: {
+    color: '#D6E4E9',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  saveButton: {
+    flex: 1,
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+    backgroundColor: '#61F5CD',
+  },
+  saveButtonText: {
+    color: '#080F1A',
+    fontSize: 13,
+    fontWeight: '800',
   },
 });
