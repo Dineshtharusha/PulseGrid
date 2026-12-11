@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, router } from 'expo-router';
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
   ActivityIndicator,
@@ -156,14 +156,6 @@ export default function AuthScreen() {
           <Text style={styles.demoText}>
             Demo: player@pulsegrid.app / pulsegrid
           </Text>
-        )}
-
-        {user && (
-          <Link href="/" asChild>
-            <Pressable accessibilityRole="button" style={styles.switchButton}>
-              <Text style={styles.switchText}>Continue</Text>
-            </Pressable>
-          </Link>
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>
