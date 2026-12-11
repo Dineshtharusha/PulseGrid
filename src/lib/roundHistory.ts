@@ -6,6 +6,8 @@ export type RoundHistoryEntry = {
   id: string;
   playedAt: string;
   difficulty: RoundDifficulty;
+  drillName?: string;
+  note?: string;
   score: number;
   hits: number;
   misses: number;
@@ -23,6 +25,7 @@ const isRoundHistoryEntry = (value: unknown): value is RoundHistoryEntry => {
   const entry = value as Record<string, unknown>;
   return (
     typeof entry.id === 'string' &&
+    entry.id.length > 0 &&
     typeof entry.playedAt === 'string' &&
     !Number.isNaN(Date.parse(entry.playedAt)) &&
     (entry.difficulty === 'Easy' ||
@@ -30,12 +33,22 @@ const isRoundHistoryEntry = (value: unknown): value is RoundHistoryEntry => {
       entry.difficulty === 'Fast') &&
     typeof entry.score === 'number' &&
     Number.isFinite(entry.score) &&
+    entry.score >= 0 &&
+    Number.isInteger(entry.score) &&
     typeof entry.hits === 'number' &&
     Number.isFinite(entry.hits) &&
+    entry.hits >= 0 &&
+    Number.isInteger(entry.hits) &&
     typeof entry.misses === 'number' &&
     Number.isFinite(entry.misses) &&
+    entry.misses >= 0 &&
+    Number.isInteger(entry.misses) &&
     typeof entry.bestStreak === 'number' &&
-    Number.isFinite(entry.bestStreak)
+    Number.isFinite(entry.bestStreak) &&
+    entry.bestStreak >= 0 &&
+    Number.isInteger(entry.bestStreak) &&
+    (entry.drillName === undefined || typeof entry.drillName === 'string') &&
+    (entry.note === undefined || typeof entry.note === 'string')
   );
 };
 
@@ -68,4 +81,28 @@ export async function saveRoundHistory(
 
   const nextHistory = [entry, ...existingHistory].slice(0, maxHistoryEntries);
   await AsyncStorage.setItem(roundHistoryKey, JSON.stringify(nextHistory));
+}
+
+export async function updateRoundHistoryNote(
+  id: string,
+  note: string,
+): Promise<RoundHistoryEntry[]> {
+  const existingHistory = await loadRoundHistory();
+  const trimmedNote = note.trim();
+  const nextHistory = existingHistory.map((entry) =>
+    entry.id === id
+      ? { ...entry, note: trimmedNote || undefined }
+      : entry,
+  );
+  await AsyncStorage.setItem(roundHistoryKey, JSON.stringify(nextHistory));
+  return nextHistory;
+}
+
+export async function deleteRoundHistoryEntry(
+  id: string,
+): Promise<RoundHistoryEntry[]> {
+  const existingHistory = await loadRoundHistory();
+  const nextHistory = existingHistory.filter((entry) => entry.id !== id);
+  await AsyncStorage.setItem(roundHistoryKey, JSON.stringify(nextHistory));
+  return nextHistory;
 }
