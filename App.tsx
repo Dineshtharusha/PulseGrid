@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { Link, router } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { saveRoundHistory, type RoundDifficulty } from './src/lib/roundHistory';
 import { useAuth } from './src/lib/auth';
+import { useDrills, type CustomDrill } from './src/lib/drills';
 
 const difficulties = [
   { id: 'Easy', detail: 'Find your flow' },
@@ -62,7 +63,10 @@ const getNextTarget = (current: number | null) => {
 
 export default function App() {
   const { user, isLoading: isAuthLoading, signOut } = useAuth();
+  const { drills } = useDrills();
+  const { drillId } = useLocalSearchParams<{ drillId?: string }>();
   const [difficulty, setDifficulty] = useState<Difficulty>('Core');
+  const [activeDrill, setActiveDrill] = useState<CustomDrill | null>(null);
   const [phase, setPhase] = useState<Phase>('setup');
   const [timeLeft, setTimeLeft] = useState(roundDuration);
   const [activeTarget, setActiveTarget] = useState<number | null>(null);
@@ -78,6 +82,7 @@ export default function App() {
   const streakRef = useRef(0);
   const bestStreakRef = useRef(0);
   const scoreRef = useRef(0);
+  const launchedDrillIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const loadCareerStats = async () => {
@@ -134,6 +139,7 @@ export default function App() {
         AsyncStorage.setItem(careerStatsKey, JSON.stringify(nextStats)),
         saveRoundHistory({
           difficulty,
+          drillName: activeDrill?.name,
           score,
           hits,
           misses,
@@ -152,6 +158,7 @@ export default function App() {
     isResultSaved,
     careerStats,
     difficulty,
+    activeDrill,
     score,
     hits,
     misses,
@@ -185,19 +192,23 @@ export default function App() {
   }, [phase]);
 
   useEffect(() => {
-    if (phase !== 'playing') {
+    if (phase !== 'playing' || activeTarget === null) {
       return;
     }
 
-    const targetTimer = setInterval(() => {
+    const intervalMs = activeDrill
+      ? activeDrill.intervalMs
+      : targetIntervals[difficulty];
+    const targetTimer = setTimeout(() => {
       setActiveTarget((current) => getNextTarget(current));
-    }, targetIntervals[difficulty]);
+    }, intervalMs);
 
-    return () => clearInterval(targetTimer);
-  }, [difficulty, phase]);
+    return () => clearTimeout(targetTimer);
+  }, [activeDrill, activeTarget, difficulty, phase]);
 
-  const handleStart = () => {
-    setTimeLeft(roundDuration);
+  const startRound = useCallback((drill: CustomDrill | null) => {
+    setActiveDrill(drill);
+    setTimeLeft(drill ? drill.durationSec : roundDuration);
     streakRef.current = 0;
     bestStreakRef.current = 0;
     scoreRef.current = 0;
@@ -211,10 +222,30 @@ export default function App() {
     setSaveError(null);
     setActiveTarget(getNextTarget(null));
     setPhase('playing');
+  }, []);
+
+  useEffect(() => {
+    if (!drillId || isAuthLoading || !user) {
+      return;
+    }
+    if (launchedDrillIdRef.current === drillId) {
+      return;
+    }
+    const matched = drills.find((item) => item.id === drillId);
+    if (matched) {
+      launchedDrillIdRef.current = drillId;
+      startRound(matched);
+    }
+  }, [drillId, drills, isAuthLoading, startRound, user]);
+
+  const handleStart = () => {
+    launchedDrillIdRef.current = null;
+    startRound(null);
   };
 
   const handleExit = () => {
     setActiveTarget(null);
+    setActiveDrill(null);
     setPhase('setup');
   };
 
@@ -225,8 +256,11 @@ export default function App() {
 
     if (index === activeTarget) {
       const nextStreak = streakRef.current + 1;
+      const basePoints = activeDrill
+        ? activeDrill.pointsPerHit
+        : targetPoints[difficulty];
       const nextScore = scoreRef.current +
-        targetPoints[difficulty] +
+        basePoints +
         streakRef.current * 10;
       streakRef.current = nextStreak;
       bestStreakRef.current = Math.max(bestStreakRef.current, nextStreak);
@@ -277,7 +311,11 @@ export default function App() {
             >
               <Text style={styles.exitButtonText}>×</Text>
             </Pressable>
-            <Text style={styles.arenaMode}>{difficulty.toUpperCase()} MODE</Text>
+            <Text style={styles.arenaMode}>
+              {activeDrill
+                ? activeDrill.name.toUpperCase()
+                : `${difficulty.toUpperCase()} MODE`}
+            </Text>
             <View style={styles.timerBadge}>
               <Text style={styles.timerText}>{timeLeft}s</Text>
             </View>
@@ -371,7 +409,7 @@ export default function App() {
 
           <Pressable
             accessibilityRole="button"
-            onPress={handleStart}
+            onPress={() => startRound(activeDrill)}
             style={({ pressed }) => [
               styles.startButton,
               pressed && styles.startButtonPressed,
@@ -382,7 +420,10 @@ export default function App() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            onPress={() => setPhase('setup')}
+            onPress={() => {
+              setActiveDrill(null);
+              setPhase('setup');
+            }}
             style={styles.secondaryButton}
           >
             <Text style={styles.secondaryButtonText}>Change difficulty</Text>
@@ -416,8 +457,8 @@ export default function App() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Sign out ${user.name}`}
-            onPress={() => {
-              void signOut();
+            onPress={async () => {
+              await signOut();
               router.replace('/auth');
             }}
             style={styles.profileBadge}
@@ -493,6 +534,18 @@ export default function App() {
             style={styles.historyLink}
           >
             <Text style={styles.historyLinkText}>VIEW PLAY HISTORY</Text>
+            <Text style={styles.historyLinkArrow}>→</Text>
+          </Pressable>
+        </Link>
+
+        <Link href="/drills" asChild>
+          <Pressable
+            accessibilityRole="button"
+            style={styles.historyLink}
+          >
+            <Text style={styles.historyLinkText}>
+              CUSTOM DRILLS ({drills.length})
+            </Text>
             <Text style={styles.historyLinkArrow}>→</Text>
           </Pressable>
         </Link>
