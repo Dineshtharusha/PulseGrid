@@ -13,8 +13,9 @@ Completed runs are saved locally, with a persistent personal best, run count,
 and best streak displayed in the Play hub. The app uses Expo Router routes in
 `src/app`; the Play History screen keeps the 50 most recent rounds on-device.
 
-The app includes mock authentication and persistent local player progress. CRUD is
-intentionally omitted from this coursework scope.
+The app includes mock authentication, persistent local player progress, and full
+Create, Read, Update, and Delete (CRUD) operations for both **Custom Drills**
+and **Round History** entries using `AsyncStorage` and React Context.
 
 ## Run locally
 
@@ -41,13 +42,14 @@ security or a remote authentication backend.
 ## Project features
 
 - React Native Expo cross-platform UI
-- Expo Router stack navigation
-- Global React Context state for authentication
-- Loading, error, and retry states
-- Three reflex-game difficulty modes
-- 30-second rounds and streak scoring
+- Expo Router stack navigation (`/`, `/auth`, `/history`, `/drills`)
+- Global React Context state for authentication (`AuthProvider`) and custom drills (`DrillsProvider`)
+- Loading, error, refresh, and retry states
+- Three reflex-game difficulty modes (`Easy`, `Core`, `Fast`) plus playable custom drills
+- 30-second rounds (or custom drill durations) and streak scoring
+- Full CRUD for **Custom Drills** (create, list/play, edit, delete) in `src/app/drills.tsx`
+- Full CRUD for **Round History** (create on completion, list/refresh, edit session notes, delete) in `src/app/history.tsx`
 - Persistent personal best and play history with AsyncStorage
-- Play-history refresh and aggregate statistics
 
 ## Android build
 
