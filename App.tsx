@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ActivityIndicator,
+  Alert,
+  BackHandler,
+  ImageBackground,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -52,6 +56,8 @@ const targetPoints: Record<Difficulty, number> = {
   Core: 150,
   Fast: 200,
 };
+
+const gameBackground = require('./assets/game-bg.jpg');
 
 const getNextTarget = (current: number | null) => {
   let next = Math.floor(Math.random() * 9);
@@ -249,6 +255,25 @@ export default function App() {
     setPhase('setup');
   };
 
+  const handleExitApp = () => {
+    if (Platform.OS === 'android') {
+      Alert.alert('Exit PulseGrid', 'Do you want to close the game?', [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Exit',
+          style: 'destructive',
+          onPress: () => BackHandler.exitApp(),
+        },
+      ]);
+      return;
+    }
+
+    Alert.alert(
+      'Exit PulseGrid',
+      'Use your device home gesture or close this window to exit PulseGrid.',
+    );
+  };
+
   const handleGridPress = (index: number) => {
     if (phase !== 'playing') {
       return;
@@ -300,9 +325,14 @@ export default function App() {
 
   if (phase === 'playing') {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <StatusBar style="light" />
-        <View style={styles.arenaContent}>
+      <ImageBackground
+        source={gameBackground}
+        resizeMode="cover"
+        style={styles.backgroundImage}
+      >
+        <SafeAreaView style={styles.safeAreaOverlay}>
+          <StatusBar style="light" />
+          <View style={styles.arenaContent}>
           <View style={styles.arenaHeader}>
             <Pressable
               accessibilityRole="button"
@@ -348,8 +378,9 @@ export default function App() {
           </View>
 
           <Text style={styles.arenaInstruction}>TAP THE ACTIVE PULSE</Text>
-        </View>
-      </SafeAreaView>
+          </View>
+        </SafeAreaView>
+      </ImageBackground>
     );
   }
 
@@ -359,9 +390,14 @@ export default function App() {
       : Math.round((hits / (hits + misses)) * 100);
 
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <StatusBar style="light" />
-        <View style={styles.resultContent}>
+      <ImageBackground
+        source={gameBackground}
+        resizeMode="cover"
+        style={styles.backgroundImage}
+      >
+        <SafeAreaView style={styles.safeAreaOverlay}>
+          <StatusBar style="light" />
+          <View style={styles.resultContent}>
           <View style={styles.resultEyebrow}>
             <View style={styles.eyebrowDot} />
             <Text style={styles.eyebrowText}>ROUND COMPLETE</Text>
@@ -428,16 +464,22 @@ export default function App() {
           >
             <Text style={styles.secondaryButtonText}>Change difficulty</Text>
           </Pressable>
-        </View>
-      </SafeAreaView>
+          </View>
+        </SafeAreaView>
+      </ImageBackground>
     );
   }
 
   const gridHighlights = new Set([1, 3, 4, 8]);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar style="light" />
+    <ImageBackground
+      source={gameBackground}
+      resizeMode="cover"
+      style={styles.backgroundImage}
+    >
+      <SafeAreaView style={styles.safeAreaOverlay}>
+        <StatusBar style="light" />
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -607,18 +649,50 @@ export default function App() {
           <Text style={styles.startButtonArrow}>→</Text>
         </Pressable>
 
+        <Pressable
+          accessibilityRole="button"
+          onPress={handleExitApp}
+          style={styles.exitGameButton}
+        >
+          <Text style={styles.exitGameButtonText}>Exit game</Text>
+        </Pressable>
+
         <Text style={styles.comingSoon}>
           30 SECOND RUN · SCORE CHAINED HITS · BEAT THE GRID
         </Text>
-      </ScrollView>
-    </SafeAreaView>
+        </ScrollView>
+      </SafeAreaView>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
+  backgroundImage: {
+    flex: 1,
+    backgroundColor: '#080F1A',
+  },
   safeArea: {
     flex: 1,
     backgroundColor: '#080F1A',
+  },
+  safeAreaOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(8, 15, 26, 0.72)',
+  },
+  exitGameButton: {
+    height: 48,
+    marginTop: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#4A2429',
+    borderRadius: 14,
+    backgroundColor: 'rgba(36, 18, 22, 0.85)',
+  },
+  exitGameButtonText: {
+    color: '#FF9A9A',
+    fontSize: 13,
+    fontWeight: '700',
   },
   authLoading: {
     flex: 1,

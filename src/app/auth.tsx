@@ -151,12 +151,6 @@ export default function AuthScreen() {
               : 'Already have an account? Sign in'}
           </Text>
         </Pressable>
-
-        {mode === 'login' && (
-          <Text style={styles.demoText}>
-            Demo: player@pulsegrid.app / pulsegrid
-          </Text>
-        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -225,10 +219,4 @@ const styles = StyleSheet.create({
   buttonDisabled: { opacity: 0.7 },
   switchButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   switchText: { color: '#61F5CD', fontSize: 12, fontWeight: '700' },
-  demoText: {
-    marginTop: 4,
-    color: '#73869A',
-    fontSize: 10,
-    textAlign: 'center',
-  },
 });

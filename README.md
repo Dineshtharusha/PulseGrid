@@ -29,12 +29,10 @@ terminal to launch an Android emulator.
 
 ## Authentication
 
-PulseGrid includes mock email/password authentication with a persisted local
-session.
+PulseGrid includes local email/password authentication with a persisted session:
 
-- Demo email: `player@pulsegrid.app`
-- Demo password: `pulsegrid`
-- New accounts can also be registered locally in the app.
+- Register a new player account on the Sign Up screen.
+- Sign in with your registered email and password.
 
 This is a coursework prototype and does not provide production-grade account
 security or a remote authentication backend.

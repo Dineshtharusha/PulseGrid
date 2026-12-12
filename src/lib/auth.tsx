@@ -70,8 +70,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
       throw new Error('Enter your email and password.');
     }
 
-    const demoEmail = 'player@pulsegrid.app';
-    const demoPassword = 'pulsegrid';
     let account: StoredAccount | null = null;
     const storedAccount = await AsyncStorage.getItem(accountKey);
 
@@ -88,21 +86,18 @@ export function AuthProvider({ children }: PropsWithChildren) {
       }
     }
 
-    const validAccount =
-      account &&
-      account.email === normalizedEmail &&
-      account.password === password;
-    const validDemo =
-      normalizedEmail === demoEmail &&
-      password === demoPassword;
-
-    if (!validAccount && !validDemo) {
+    if (
+      !account ||
+      account.email !== normalizedEmail ||
+      account.password !== password
+    ) {
       throw new Error('Email or password is incorrect.');
     }
 
-    const nextUser: AuthUser = validDemo
-      ? { name: 'Pulse Player', email: demoEmail }
-      : { name: account!.name, email: account!.email };
+    const nextUser: AuthUser = {
+      name: account.name,
+      email: account.email,
+    };
 
     await AsyncStorage.setItem(sessionKey, JSON.stringify(nextUser));
     setUser(nextUser);
